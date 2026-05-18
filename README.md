@@ -7,7 +7,8 @@ FastAPI service with a LangGraph tool-calling chat API.
 - [uv](https://docs.astral.sh/uv/) and Python 3.11+
 - Dependencies installed from the project root: `uv sync` (include dev tools with `uv sync --all-groups`)
 
-Optional: for the default `CHAT_MODEL=ollama:...` model, run [Ollama](https://ollama.com/) locally with the matching model pulled.
+- **Local / prod (Ollama):** `CHAT_MODEL=ollama:...` and [Ollama](https://ollama.com/) running with that model.
+- **Dev (Groq):** `dev.env` sets `CHAT_MODEL=groq:llama-3.1-8b-instant`. Put your key in **`dev.env.local`** (copy from `dev.env.local.example`) or export **`GROQ_API_KEY`**. Get a key at [console.groq.com](https://console.groq.com/).
 
 ## Configuration
 
@@ -24,7 +25,16 @@ Environment variables drive the app. The repo includes **full templates** in the
 
 For `ENVIRONMENT=local` without a `local.env` file, only `.env` applies for that tier.
 
-Use **`.env.*.local`** (gitignored) for machine-only secrets or overrides. Resolution order is documented in `src/config/settings.py`.
+Use **`{ENVIRONMENT}.env.local`** (e.g. **`dev.env.local`**, gitignored) for secrets such as **`GROQ_API_KEY`**. Load order: `.env` → `{ENVIRONMENT}.env` → `{ENVIRONMENT}.env.local`. See `src/config/settings.py`.
+
+**Run in dev mode with Groq:**
+
+```bash
+# In .env set ENVIRONMENT=dev, or:
+export ENVIRONMENT=dev
+# Create dev.env.local with GROQ_API_KEY=...
+uv run serve
+```
 
 ## Starting the server
 

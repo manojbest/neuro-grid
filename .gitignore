@@ -6,9 +6,10 @@ dist/
 build/
 .venv/
 venv/
-# Personal / machine-only overrides (keep secrets out of committed .env files)
+# Personal / machine-only overrides (keep secrets out of committed env files)
 .env
 .env.*.local
+*.env.local
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
