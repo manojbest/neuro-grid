@@ -12,6 +12,7 @@ dependencies = [
     "langchain>=0.3.14",
     "langchain-core>=0.3.14",
     "langchain-ollama>=1.1.0",
+    "langchain-groq>=1.1.2",
 ]
 
 [project.scripts]
