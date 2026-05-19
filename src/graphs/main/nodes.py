@@ -22,8 +22,9 @@ def boq_node(state: WorkFlowState) -> dict[str, str]:
 def unsupported_node(state: WorkFlowState) -> dict[str, str]:
     return {
         "response": (
-            "I cannot do that. This assistant only supports BOQ generation "
-            "from contractor estimates vs BRS (Kandy, Sri Lanka)."
+            "I can only help when you want to generate or compare a Bill of Quantities "
+            "(contractor estimate vs BRS, Kandy, Sri Lanka). "
+            "Ask me to build or compare a BOQ — general questions are outside my scope."
         )
     }
 
