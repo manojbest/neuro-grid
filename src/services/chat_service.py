@@ -1,84 +1,47 @@
-"""LangGraph tool-calling chat (application / orchestration layer)."""
+"""Chat API service backed by the main workflow graph."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any
-
-from langchain.chat_models import init_chat_model
-from langchain_core.messages import BaseMessage
-from langchain_core.messages.utils import convert_to_messages, convert_to_openai_messages
-from langchain_core.tools import tool
-from langgraph.graph import START, StateGraph
-from langgraph.graph.message import add_messages
-from langgraph.prebuilt import ToolNode, tools_condition
-from typing_extensions import TypedDict
+from typing import Any
 
 from config import Settings
+from graphs.main import WorkflowGraph
 
 
-@tool
-def get_stock_price(symbol: str) -> float:
-    """Return the current price of a stock given the stock symbol.
-
-    :param symbol: stock symbol
-    :return: current price of the stock
-    """
-    return {
-        "MSFT": 200.3,
-        "AAPL": 100.4,
-        "AMZN": 150.0,
-        "RIL": 87.6,
-    }.get(symbol, 0.0)
-
-
-def _last_reply(messages: list[BaseMessage]) -> str:
-    last = messages[-1]
-    content = last.content
-    if isinstance(content, str):
-        return content
-    return str(content)
-
-
-class State(TypedDict):
-    messages: Annotated[list, add_messages]
-
-
-def _build_graph(settings: Settings):
-    tools = [get_stock_price]
-    llm = init_chat_model(settings.chat_model)
-    llm_with_tools = llm.bind_tools(tools)
-
-    def chatbot(state: State):
-        return {"messages": [llm_with_tools.invoke(state["messages"])]}
-
-    builder = StateGraph(State)
-    builder.add_node("chatbot", chatbot)
-    builder.add_node("tools", ToolNode(tools))
-    builder.add_edge(START, "chatbot")
-    builder.add_conditional_edges("chatbot", tools_condition)
-    builder.add_edge("tools", "chatbot")
-    return builder.compile()
+def _extract_user_input(openai_messages: list[dict[str, Any]]) -> str:
+    for message in reversed(openai_messages):
+        if message.get("role") == "user":
+            content = message.get("content", "")
+            return content if isinstance(content, str) else str(content)
+    last = openai_messages[-1]
+    content = last.get("content", "")
+    return content if isinstance(content, str) else str(content)
 
 
 class ChatService:
-    """Runs the compiled LangGraph for OpenAI-style chat payloads."""
+    """Runs the main workflow for OpenAI-style chat payloads."""
 
-    def __init__(self, graph: Any) -> None:
-        self._graph = graph
+    def __init__(self, workflow: WorkflowGraph) -> None:
+        self._workflow = workflow
 
     @classmethod
     def from_settings(cls, settings: Settings) -> ChatService:
-        return cls(_build_graph(settings))
+        workflow = WorkflowGraph()
+        workflow.init(settings)
+        return cls(workflow)
 
     def is_ready(self) -> bool:
-        return self._graph is not None
+        return self._workflow is not None
 
     async def chat(self, openai_messages: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
-        try:
-            lc_messages = convert_to_messages(openai_messages)
-        except Exception as e:
-            raise ValueError(f"invalid messages: {e}") from e
-        state = await self._graph.ainvoke({"messages": lc_messages})
-        out_messages: list[BaseMessage] = state["messages"]
-        reply = _last_reply(out_messages)
-        return reply, convert_to_openai_messages(out_messages)
+        if not openai_messages:
+            raise ValueError("invalid messages: at least one message is required")
+
+        user_input = _extract_user_input(openai_messages)
+        if not user_input.strip():
+            raise ValueError("invalid messages: user message content is empty")
+
+        state = self._workflow.run_user_input(user_input)
+        reply = state.get("response", "")
+        out_messages = [*openai_messages, {"role": "assistant", "content": reply}]
+        return reply, out_messages
