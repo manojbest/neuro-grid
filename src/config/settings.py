@@ -56,6 +56,16 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     docs_enabled: bool = True
 
+    chat_model: str = Field(
+        default="ollama:llama3.1:8b",
+        validation_alias="CHAT_MODEL",
+        description="Provider-prefixed model id (ollama:... or groq:...)",
+    )
+    groq_api_key: str | None = Field(
+        default=None,
+        validation_alias="GROQ_API_KEY",
+        description="Groq API key when CHAT_MODEL uses the groq provider",
+    )
     host: str = "0.0.0.0"
     port: int = 8000
     reload: bool = False
@@ -76,7 +86,6 @@ class Settings(BaseSettings):
         if raw == "*":
             return ["*"]
         return [o.strip() for o in raw.split(",") if o.strip()]
-
 
 @lru_cache
 def get_settings() -> Settings:
