@@ -1,3 +1,3 @@
-from services.chat_service import ChatService
+from services.generate_service import GenerateService
 
-__all__ = ["ChatService"]
+__all__ = ["GenerateService"]

@@ -16,3 +16,5 @@ venv/
 .coverage
 htmlcov/
 uv.lock
+docs/
+.DS_Store

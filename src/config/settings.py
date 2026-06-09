@@ -56,17 +56,6 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
     docs_enabled: bool = True
 
-    chat_model: str = Field(
-        default="ollama:llama3.1:8b",
-        validation_alias="CHAT_MODEL",
-        description="Model id for init_chat_model, e.g. groq:llama-3.1-8b-instant",
-    )
-    groq_api_key: str | None = Field(
-        default=None,
-        validation_alias="GROQ_API_KEY",
-        description="Groq API key (dev); also read from env by langchain-groq if unset here",
-    )
-
     host: str = "0.0.0.0"
     port: int = 8000
     reload: bool = False
