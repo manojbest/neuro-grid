@@ -24,6 +24,13 @@ async def generate(
     content = await file.read()
     filename = file.filename or "brief.docx"
 
+    log.info(
+        "generate.request.received",
+        filename=filename,
+        type=type,
+        file_bytes=len(content),
+    )
+
     try:
         return await service.generate(
             filename=filename,

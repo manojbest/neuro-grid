@@ -8,7 +8,8 @@ from typing import Annotated
 from docx import Document
 from langchain_core.tools import tool
 
-from ba_agents.models import Epic, UserStory, WorkItemStore
+from disciplines.ba.agents.types import Epic, UserStory
+from disciplines.ba.agents.work_item_store import WorkItemStore
 
 
 def build_tools(store: WorkItemStore):
@@ -111,14 +112,12 @@ def build_tools(store: WorkItemStore):
         return store.validate()
 
     @tool
-    def export_markdown(
-        filename: Annotated[str, "Output filename"] = "epics_and_stories.md",
-    ) -> str:
-        """Export all work items to a markdown file."""
-        path = store.save(filename)
-        if path is None:
-            return "Markdown rendered in memory; included in API response."
-        return f"Exported to {path}"
+    def export_markdown() -> str:
+        """Finalize markdown export (returned in the API response, not written to disk)."""
+        return (
+            f"Markdown ready ({len(store.epics)} epics, {len(store.stories)} stories). "
+            "Included in API response."
+        )
 
     return [
         read_feature_brief,

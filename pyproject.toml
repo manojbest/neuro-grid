@@ -42,7 +42,6 @@ where = ["src"]
 target-version = "py311"
 line-length = 100
 src = ["src"]
-exclude = ["src/ba_agents"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

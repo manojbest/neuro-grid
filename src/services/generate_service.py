@@ -1,13 +1,15 @@
-"""Feature breakdown generation via the ba_agents multi-agent pipeline."""
+"""Feature breakdown generation via the multi-agent workflow pipeline."""
 
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from ba_agents import run_workflow
 from config import Settings
+from core.logging import get_logger
+from disciplines.ba import run_workflow
 from schemas.generate import (
     Epic,
     FeatureBreakdownResponse,
@@ -19,9 +21,11 @@ from schemas.generate import (
 
 GenerateHandler = Callable[[str, bytes], Awaitable[GenerateResponse]]
 
+log = get_logger(__name__)
+
 
 class GenerateService:
-    """Runs uploaded feature briefs through the ba_agents workflow."""
+    """Runs uploaded feature briefs through the feature breakdown workflow."""
 
     ALLOWED_EXTENSIONS = {".docx"}
 
@@ -49,6 +53,15 @@ class GenerateService:
     async def _generate_feature_breakdown(
         self, filename: str, content: bytes
     ) -> FeatureBreakdownResponse:
+        log.info(
+            "generate.workflow.started",
+            type=GenerateType.FEATURE_BREAKDOWN,
+            filename=filename,
+            file_bytes=len(content),
+            chat_model=self._settings.chat_model,
+        )
+        start = time.perf_counter()
+
         result = await asyncio.to_thread(
             run_workflow,
             feature_brief_path=Path(filename).name,
@@ -57,7 +70,7 @@ class GenerateService:
             groq_api_key=self._settings.groq_api_key,
         )
 
-        return FeatureBreakdownResponse(
+        response = FeatureBreakdownResponse(
             analysis=result["analysis"],
             epics=[Epic(**epic) for epic in result["epics"]],
             stories=[UserStory(**story) for story in result["stories"]],
@@ -65,6 +78,18 @@ class GenerateService:
             output_path="",
             markdown=result["markdown"],
         )
+        validation = result["validation"]
+        log.info(
+            "generate.workflow.completed",
+            type=GenerateType.FEATURE_BREAKDOWN,
+            filename=filename,
+            duration_ms=round((time.perf_counter() - start) * 1000, 2),
+            epic_count=len(response.epics),
+            story_count=len(response.stories),
+            valid=validation.get("valid"),
+            issue_count=len(validation.get("issues", [])),
+        )
+        return response
 
     def _validate_upload(self, filename: str, content: bytes) -> None:
         if not filename.lower().endswith(".docx"):

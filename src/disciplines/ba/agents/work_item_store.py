@@ -1,41 +1,14 @@
-"""Pydantic models and in-memory store for Epics and User Stories."""
+"""In-memory store agents use via tools to persist structured work items."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Literal
-
-from pydantic import BaseModel, Field
-
-
-class Epic(BaseModel):
-    epic_id: str = Field(description="Unique epic identifier, e.g. EPIC-001")
-    title: str
-    goal: str
-    business_value: str
-    scope: str
-    success_metrics: list[str]
-    dependencies: list[str] = Field(default_factory=list)
-    out_of_scope: list[str] = Field(default_factory=list)
-
-
-class UserStory(BaseModel):
-    story_id: str = Field(description="Unique story identifier, e.g. US-001-01")
-    epic_id: str
-    title: str
-    role: str
-    action: str
-    benefit: str
-    priority: Literal["Must Have", "Should Have", "Could Have", "Won't Have"]
-    acceptance_criteria: list[str]
-    notes: str = ""
+from disciplines.ba.agents.types import Epic, UserStory
 
 
 class WorkItemStore:
-    """Shared store agents use via tools to persist structured work items."""
+    """In-memory store for epics and user stories within a workflow run."""
 
-    def __init__(self, output_dir: Path | None = None) -> None:
-        self.output_dir = Path(output_dir) if output_dir is not None else None
+    def __init__(self) -> None:
         self.epics: list[Epic] = []
         self.stories: list[UserStory] = []
 
@@ -57,7 +30,10 @@ class WorkItemStore:
         return [e.model_dump() for e in self.epics]
 
     def list_stories(self, epic_id: str | None = None) -> list[dict]:
-        stories = self.stories if epic_id is None else [s for s in self.stories if s.epic_id == epic_id]
+        if epic_id is None:
+            stories = self.stories
+        else:
+            stories = [s for s in self.stories if s.epic_id == epic_id]
         return [s.model_dump() for s in stories]
 
     def validate(self) -> dict:
@@ -130,11 +106,3 @@ class WorkItemStore:
                 sections.append("")
 
         return "\n".join(sections)
-
-    def save(self, filename: str = "epics_and_stories.md") -> Path | None:
-        if self.output_dir is None:
-            return None
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        path = self.output_dir / filename
-        path.write_text(self.render_markdown(), encoding="utf-8")
-        return path
