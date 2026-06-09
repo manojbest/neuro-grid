@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from api.routes.generate import router as generate_router
 from api.routes.health import router as health_router
-from api.v1.router import api_v1_router
 from config import get_settings
 from core.exception_handlers import register_exception_handlers
 from core.logging import configure_logging, get_logger
@@ -50,7 +50,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router, tags=["platform"])
-    app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
+    app.include_router(generate_router)
 
     return app
 
