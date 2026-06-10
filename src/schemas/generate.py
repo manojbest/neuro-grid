@@ -38,6 +38,14 @@ class ValidationResult(BaseModel):
     issues: list[str] = Field(default_factory=list)
 
 
+class WorkflowProgressEvent(BaseModel):
+    step: str
+    status: Literal["started", "completed", "failed"]
+    message: str
+    progress_pct: int = Field(ge=0, le=100)
+    meta: dict | None = None
+
+
 class FeatureBreakdownResponse(BaseModel):
     type: Literal[GenerateType.FEATURE_BREAKDOWN] = GenerateType.FEATURE_BREAKDOWN
     analysis: str

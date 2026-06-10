@@ -6,6 +6,7 @@ from schemas.generate import (
     GenerateType,
     UserStory,
     ValidationResult,
+    WorkflowProgressEvent,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "HealthResponse",
     "UserStory",
     "ValidationResult",
+    "WorkflowProgressEvent",
 ]

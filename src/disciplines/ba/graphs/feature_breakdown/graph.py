@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
+from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 from langchain.chat_models import init_chat_model
 from langgraph.graph import END, START, StateGraph
@@ -22,9 +25,12 @@ from disciplines.ba.graphs.feature_breakdown.nodes import (
     make_story_writer_node,
 )
 from disciplines.ba.graphs.feature_breakdown.state import WorkflowState
+from disciplines.ba.progress import ProgressCallback, reset_progress_callback, set_progress_callback
 from disciplines.ba.tools import build_tools
 
 log = get_logger(__name__)
+
+StreamEvent = tuple[str, dict[str, Any]]
 
 
 def build_workflow(
@@ -78,13 +84,42 @@ def build_workflow(
     return graph.compile()
 
 
-def run_workflow(
+def _build_initial_state(
+    feature_brief_path: str | Path,
+    feature_brief_bytes: bytes | None,
+) -> WorkflowState:
+    initial_state: WorkflowState = {
+        "feature_brief_path": str(feature_brief_path),
+        "feature_brief_text": "",
+        "analysis": "",
+        "validation": {},
+        "messages": [],
+    }
+    if feature_brief_bytes is not None:
+        initial_state["feature_brief_bytes"] = feature_brief_bytes
+    return initial_state
+
+
+def _build_result(store: WorkItemStore, final_state: WorkflowState) -> dict[str, Any]:
+    validation = final_state.get("validation", {})
+    return {
+        "analysis": final_state.get("analysis", ""),
+        "validation": validation,
+        "epics": store.list_epics(),
+        "stories": store.list_stories(),
+        "markdown": store.render_markdown(),
+        "store": store,
+    }
+
+
+def stream_workflow(
     feature_brief_path: str | Path = "",
     chat_model: str = "ollama:llama3.1:8b",
     feature_brief_bytes: bytes | None = None,
     groq_api_key: str | None = None,
-) -> dict:
-    """Run the full multi-agent pipeline and return final state."""
+    on_progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Run the pipeline via LangGraph stream() and return the final workflow result."""
     log.info(
         "workflow.started",
         discipline="ba",
@@ -101,28 +136,18 @@ def run_workflow(
         chat_model=chat_model,
         groq_api_key=groq_api_key,
     )
+    initial_state = _build_initial_state(feature_brief_path, feature_brief_bytes)
 
-    initial_state: WorkflowState = {
-        "feature_brief_path": str(feature_brief_path),
-        "feature_brief_text": "",
-        "analysis": "",
-        "validation": {},
-        "messages": [],
-    }
-    if feature_brief_bytes is not None:
-        initial_state["feature_brief_bytes"] = feature_brief_bytes
+    token = set_progress_callback(on_progress)
+    final_state: WorkflowState = initial_state
+    try:
+        for state in workflow.stream(initial_state, stream_mode="values"):
+            final_state = state
+    finally:
+        reset_progress_callback(token)
 
-    final_state = workflow.invoke(initial_state)
-    validation = final_state.get("validation", {})
-    result = {
-        "analysis": final_state.get("analysis", ""),
-        "validation": validation,
-        "epics": store.list_epics(),
-        "stories": store.list_stories(),
-        "markdown": store.render_markdown(),
-        "store": store,
-    }
-
+    result = _build_result(store, final_state)
+    validation = result["validation"]
     log.info(
         "workflow.completed",
         discipline="ba",
@@ -135,3 +160,59 @@ def run_workflow(
         markdown_chars=len(result["markdown"]),
     )
     return result
+
+
+def run_workflow(
+    feature_brief_path: str | Path = "",
+    chat_model: str = "ollama:llama3.1:8b",
+    feature_brief_bytes: bytes | None = None,
+    groq_api_key: str | None = None,
+) -> dict[str, Any]:
+    """Run the full multi-agent pipeline and return final state."""
+    return stream_workflow(
+        feature_brief_path=feature_brief_path,
+        chat_model=chat_model,
+        feature_brief_bytes=feature_brief_bytes,
+        groq_api_key=groq_api_key,
+    )
+
+
+async def astream_workflow(
+    feature_brief_path: str | Path = "",
+    chat_model: str = "ollama:llama3.1:8b",
+    feature_brief_bytes: bytes | None = None,
+    groq_api_key: str | None = None,
+) -> AsyncIterator[StreamEvent]:
+    """Yield progress events during execution, then the final workflow result."""
+    queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def on_progress(event: dict[str, Any]) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, ("progress", event))
+
+    async def run() -> None:
+        try:
+            result = await asyncio.to_thread(
+                stream_workflow,
+                feature_brief_path=feature_brief_path,
+                chat_model=chat_model,
+                feature_brief_bytes=feature_brief_bytes,
+                groq_api_key=groq_api_key,
+                on_progress=on_progress,
+            )
+            await queue.put(("result", result))
+        except Exception as exc:
+            log.exception("workflow.stream.failed")
+            await queue.put(("error", {"detail": str(exc)}))
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(run())
+    try:
+        while True:
+            item = await queue.get()
+            if item is None:
+                break
+            yield item
+    finally:
+        await task
